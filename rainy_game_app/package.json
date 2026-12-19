@@ -1,0 +1,54 @@
+{
+  "name": "rainy-echo-starlight-escape",
+  "version": "1.0.0",
+  "author": "RainyEcho Studio",
+  "description": "雨夜回声：星夜大道潜行逃生（3D FPS 桌面客户端）",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win portable"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.rainyecho.starlightescape",
+    "productName": "RainyEcho-StarlightEscape",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "package.json",
+      "build/icon.ico",
+      "build/icon.png"
+    ],
+    "extraResources": [
+      {
+        "from": "../rainy_convenience_store.html",
+        "to": "game/rainy_convenience_store.html"
+      },
+      {
+        "from": "../assets",
+        "to": "game/assets"
+      }
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "portable": {
+      "artifactName": "RainyEcho-StarlightEscape.exe"
+    }
+  }
+}

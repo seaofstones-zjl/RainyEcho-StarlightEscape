@@ -1,0 +1,13 @@
+# Electron dependencies & build outputs (upload EXE via GitHub Releases)
+rainy_game_app/node_modules/
+rainy_game_app/dist/
+rainy_game_app/.npmrc
+*.exe
+*.zip
+*.log
+
+# OS & editor temporary files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
