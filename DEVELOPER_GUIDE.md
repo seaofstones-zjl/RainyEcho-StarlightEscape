@@ -12,7 +12,7 @@
 <repo-root>/
 ├── index.html                        # GitHub Pages 入口页（跳转主工程）
 ├── README.md                         # 项目简介与快速开始
-├── rainy_convenience_store.html      # 游戏主工程（7914 行单文件 HTML + CSS + ES Module）
+├── rainy_convenience_store.html      # 游戏主工程（9766 行单文件 HTML + CSS + ES Module）
 ├── DEVELOPER_GUIDE.md                # 本开发文档
 ├── assets/                           # 100% 离线本地资源（无外网 CDN 依赖）
 │   ├── Soldier.glb                   # 第三人称角色骨骼动画模型 (Idle / Walk / Run)
@@ -126,7 +126,12 @@ Three.js 世界坐标与屏幕/雷达方向的统一换算公式如下（**修�
   - 碰撞与视线判定委托给 `./assets/game/spatial_grid.js`（`SpatialColliderGrid`），AI 追击/搜寻绕障委托给 `./assets/game/navgrid.js`（`CityNavGrid`），卷帘门开关与重置时必须调用 `cityNavGrid.updateDynamicShutters(shopShutters, 0.36)`。
 - **本地存档**：
   - 生涯进度使用 `localStorage` 键 `'rainy_echo_profile_v1'` 存储 `clears`、`bestTime`（单夜用时）、`highestWave`、`totalKills`、`perks`（`quietBoots`、`extBattery`、`tacticalMag`）及开关状态。
-  - 用户设置使用 `localStorage` 键 `'rainy_echo_settings_v1'` 存储 `mouseSensitivity`、`mirrorReflector`、`showPerf`。
+  - 用户设置使用 `localStorage` 键 `'rainy_echo_settings_v1'` 存储 `mouseSensitivity`、`mirrorReflector`、`showPerf`、`holdAds`（默认按住右键机瞄）、`fov`（默认 `62°`）、`headBobScale`（默认 `0.7`）。
+- **视听与手感进阶约定**：
+  - 停电噩梦（`nightmare` 未合闸 `substationFixed`）通过 `trackCityEmissive()` + `syncCityBlackoutEmissives()` 真正压暗全城商铺/高楼自发光，并配合 `playerFlashlight` + 半透明体积光锥 `flashlightBeam` 形成强烈潜行反差；变电站合闸后自动复电。
+  - 武器快捷键按 `getAllowedWeapons()` 连续重映射为 `1 ~ N`；潜行搜刮商铺物资与撬车走 `beginScavenge()`（1.0s 可打断读条）；街头布置 6 处可射爆红色油桶（`explosiveBarrels` 支持链式殉爆）。
+  - 战斗反馈含 360° 受击方向弧光 `#dmg-dir-indicator`、中心换弹环 `#reload-ring` 与投掷物 3D 抛物线预览（`throwArcLine` / `throwLandingRing`）。
+  - 所有主动释放鼠标锁定统一调用 `safeExitPointerLock()`，避免与 `pointerlockchange` 自动暂停产生竞争。
 
 ---
 
@@ -184,6 +189,29 @@ git checkout -b feat/your-feature
 
 ---
 
+### 4.6 丧尸解剖建模与程序化 PBR 纹理（零显存泄漏）
+- **纹理库 `ZOMBIE_TEX`**：启动时通过 Canvas 2D 一次性生成 7 套腐败人脸贴图（映射在 `phiStart = -Math.PI / 2` 的椭球颅骨，正面朝 `+Z`）与 7 套纵向褶皱破损衣物/防暴/工业护甲贴图（`makeZombieClothTex()`），消除硬横纹与全黑剪影。
+- **共享几何体 `ZOMBIE_GEO` / `ZOMBIE_SHARED_MAT`**：含骨盆、腰带、收腰躯干、驼背、圆润下颌（`jawGrp` 动态张合）、双段弯曲手臂与利爪、双段弯曲腿与军靴，以及特感专属配件（防暴头盔面罩与白色反光条胸甲、尖啸者三颗脉冲声囊簇、吐酸者不对称脓疱簇、赏金暴君交叉护栅反应核心与警示肩条）。
+- **阴影与材质开销控制**：仅主体部位（`chest`、`abdomen`、`skull`、`thigh`、`upperArm`）开启 `castShadow = true`，所有独立材质存入 `zObj.ownedMaterials` 并在 `cleanupZombie()` 统一 `dispose()`。
+
+### 4.7 3D 商店内物品瞄准交互与货架飞溅物理
+- **统一注册体系 `shopInteractProps`**：通过 `registerShopProp()` 在 12 家可步入商铺内布置 34 处独立 3D 可交互物品（收银机、关东煮热锅、急救盒、锂电池、弹药盒、冰柜冷饮、黑胶唱机、意式咖啡机、滚筒洗衣机、街机机台等），传入 `shop + localPos` 自动完成世界坐标转换并继承店铺朝向。
+- **FPS 准星优先交互**：主循环优先对玩家 `4.2m` 内可用 `shopInteractProps` 发射 `3.4m` 中心射线（未直瞄时回退前向 `2.15m` 内物品，再回退 `interactionZones` / 幸存者 / 撤离点 / 汽车后备箱），锁定后点亮 `#crosshair.interact-ready`、显示旋转菱形标记 `shopFocusMarker` 与结构化 `#interact-prompt` 卡片（`[E]` 键帽 + 风险/效果标签）。
+- **动画与物理反馈**：收银机交互后抽屉平滑弹出并触发 `14m–18m` 声响风险；黑胶唱片/洗衣机滚筒/街机屏幕按计时器联动运转；射击货架 `shelfItems`/`shelfBottles`/`spine`/`board`（`userData.isStoreGoods = true`）从复用对象池 `shopDebrisPool` 弹出彩色罐头与包装盒飞溅落地。
+
+---
+
+### 4.8 远处物品/室内裁剪、丧尸合批 LOD 与性能模式
+- **全链路距离与视锥裁剪 (`updateCityLightPool()`)**：
+  - 将啵啵茶屋（`bobaInteriorGrp`）、星夜便利店（`storeInteriorGrp`）、星夜健身房（`gymInteriorGrp`）拆入 `shopDetailGroups`（总计 `30` 组；标准模式 `54m`，性能模式 `36m`）；
+  - 将全部 `shopInteractProps`（标准 `32m` / 性能 `22m`，附带一次性已拾取防复活守卫）与 `explosiveBarrels`（标准 `62m` / 性能 `44m`）接入距离 + 视锥裁剪，统计字段写入 `cullStats.visProps / totalProps`。
+- **丧尸静态几何体预合并与远距 LOD**：
+  - `mergeZombieGeos()`（`toNonIndexed()` 归一化后调用 `mergeGeometries` 并释放中间几何）预合并 `eyeSocketsPair`、`eyesPair`、`clawsCluster`、`screamerSacCluster`、`spitterPustuleCluster`、`riotHelmetMerged`、`bountyCoreCage` 7 组静态配件，0 显存泄漏；
+  - `animate()` 对微件（`z.lodDetails`）施加带 `3m` 滞回区间的距离 LOD（标准 `22m/25m`，性能 `14m/17m`），主体与爆头/受击判定不受影响。
+- **持久化性能模式 (`userSettings.perfMode`)**：暂停菜单提供一键切换按钮 `#pause-perfmode-btn`（关闭 Bloom 辉光、像素比锁 `1.0`、阴影改为每 4 帧刷新、雨滴粒子减至 `0.55×` 并收紧远处裁剪距离）。
+
+---
+
 ## 7. 本地调试、验证与桌面端打包命令
 
 ### 7.1 嵌入式脚本快速语法检查
@@ -216,3 +244,13 @@ npm --prefix rainy_game_app run build
 $env:SMOKE_TEST_MS="2500"
 Start-Process -FilePath ".\rainy_game_app\dist\RainyEcho-StarlightEscape.exe" -Wait -PassThru
 ```
+
+---
+
+## 8. 三角洲式操作手感与室内防聚集优化（2026-12）
+
+- **右键按住开镜 + 左键同步开火**：FPS 战斗输入改为 `mousedown`（`renderer.domElement`）+ `mouseup`（`window`），修复 W3C Pointer Events 按住右键后再按左键不触发第二个 `pointerdown` 的问题，并加入 `e.buttons` 位掩码防粘键保护。
+- **轻快原始视角（Raw Aim）**：PointerLock 转向移至 `document` `mousemove`，移除 `[-85, 85]` px 甩枪截断（仅保留 `> 650px` 复位毛刺过滤），`skipLockFrames` 降至 `1`，基础灵敏度提升至 `0.0031`，并放宽 `updateCityLightPool`（`yawDelta < 0.26`）与 `updateSonarAndHud`（`> 0.06` / `0.045s`）的转向重算阈值。
+- **默认手感参数迁移（`schemaVer: 2`）**：默认 `fov: 74°`（`60°–95°`）、`headBobScale: 0.35`、`adsSensMul: 0.68`（暂停菜单新增独立 ADS 灵敏度滑杆）；`adsLerp` 提速至 `dt * 20`；移动速度提升为潜行 `2.75` / 行走 `4.9` / 冲刺 `9.0`（开镜倍率 `0.74`），支持蹲伏按 `Shift` 自动起身冲刺，开火/开镜即刻打断冲刺，切枪取消换弹并新增动态准星扩散。
+- **`Q/E` 侧身探头与 `F` 交互**：`Q/E` 平滑侧身偏移 `±0.36m`（经 `resolvePlayerCollisions` 防穿墙）并带 `±0.135 rad` 镜头滚转与武器微倾；所有商铺物品、区域交互与 UI 提示统一重绑为 `F`。
+- **室内防尸群聚集**：隔墙室内低噪事件（`baseRadius <= 18` 且无视线）按 `0.42×` 衰减，便利店门铃噪声 `11m → 5.5m`；动态刷怪增加 `26m` 密度上限（标准 `4` / 噩梦 `6`，超限禁止 `34m` 内刷新）与 `11m` 最小丧尸间距，室内低警觉时刷新间隔放缓至 `2.2s`；室外丧尸探测室内蹲伏/关灯玩家半径 `0.72×`；新增 `0.95m` 丧尸间软分离及 `investigate` 卡墙 `2.2s` 回退 `patrol` 机制。
